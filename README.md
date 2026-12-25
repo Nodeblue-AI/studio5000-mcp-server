@@ -3,11 +3,10 @@
 > An MCP server that lets an AI agent read Studio 5000 L5X exports: tags, UDTs, routines, AOIs, and I/O modules.
 
 [![PyPI](https://img.shields.io/pypi/v/studio5000-mcp-server.svg)](https://pypi.org/project/studio5000-mcp-server/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/Nodeblue-AI/studio5000-mcp-server/blob/main/LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![MCP](https://img.shields.io/badge/protocol-MCP-green.svg)](https://modelcontextprotocol.io/)
 
-> [!NOTE]
 > Built by [Nodeblue](https://www.nodeblue.ai), an independent applied research lab. [Nexus](https://www.nodeblue.ai/nexus), our research system for understanding control systems, was first built on these connectors.
 
 ### The Nodeblue open-source connectors
@@ -346,7 +345,7 @@ src/studio5000_mcp_server/
     └── xref.py          # Cross-reference index (tag→usage)
 
 tests/
-├── test_server.py       # 88 tests — parsers, tools, error handling
+├── test_server.py       # Parsers, tools, error handling
 └── fixtures/
     └── sample.l5x       # Synthetic L5X with all resource types
 ```
@@ -355,7 +354,7 @@ tests/
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](https://github.com/Nodeblue-AI/studio5000-mcp-server/blob/main/LICENSE).
 
 ---
 

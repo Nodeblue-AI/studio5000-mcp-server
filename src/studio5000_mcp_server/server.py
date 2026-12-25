@@ -46,7 +46,8 @@ def load_project(l5x_path: str) -> str:
         aoi_list = aois.list_aois(proj)
         mod_list = modules.list_modules(proj)
         tag_count = len(tags.list_tags(proj))
-        return json.dumps({
+        protected = sum("sourceProtected" in r for r in routines.list_routines(proj))
+        summary = {
             "controller": proj.name,
             "processorType": proj.processor_type,
             "description": proj.description,
@@ -59,7 +60,10 @@ def load_project(l5x_path: str) -> str:
             "aois": [a["name"] for a in aoi_list],
             "moduleCount": len(mod_list),
             "tagCount": tag_count,
-        }, indent=2)
+        }
+        if protected:
+            summary["sourceProtectedRoutines"] = protected
+        return json.dumps(summary, indent=2)
     except FileNotFoundError as e:
         return _error(str(e))
     except Exception as e:
@@ -162,8 +166,7 @@ def get_routine(l5x_path: str, program: str, routine_name: str) -> str:
     """Get routine logic — NeutralText for ladder, raw code for Structured Text.
 
     Ladder rungs are returned as compact NeutralText with rung comments, not raw XML.
-    A single rung like 'XIC Motor_Start XIO Motor_Fault OTE Motor_Run' replaces
-    hundreds of lines of verbose XML.
+    Source-protected routines are listed, but their logic is encrypted in the export.
 
     Args:
         l5x_path: Path to a .l5x file.

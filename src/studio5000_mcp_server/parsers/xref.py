@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import re
 from typing import Any
+from weakref import WeakKeyDictionary
 
 from studio5000_mcp_server.l5x_parser import L5XProject
 
-_xref_cache: dict[int, dict[str, list[dict[str, Any]]]] = {}
+# Weak keys: an index goes away with its project, so it can never be served for another one.
+_xref_cache: WeakKeyDictionary[L5XProject, dict[str, list[dict[str, Any]]]] = WeakKeyDictionary()
 
 
 def build_xref(project: L5XProject) -> dict[str, list[dict[str, Any]]]:
@@ -16,9 +18,8 @@ def build_xref(project: L5XProject) -> dict[str, list[dict[str, Any]]]:
     Returns a dict mapping symbol names to lists of references:
         {"Motor_1": [{"program": "MainProgram", "routine": "MainRoutine", "rung": 2, "context": "..."}]}
     """
-    key = id(project)
-    if key in _xref_cache:
-        return _xref_cache[key]
+    if project in _xref_cache:
+        return _xref_cache[project]
 
     index: dict[str, list[dict[str, Any]]] = {}
 
@@ -35,7 +36,7 @@ def build_xref(project: L5XProject) -> dict[str, list[dict[str, Any]]]:
                     if not text:
                         continue
                     rung_num = int(rung.get("Number", "0"))
-                    for sym in _extract_symbols(text):
+                    for sym in sorted(_extract_symbols(text)):
                         index.setdefault(sym, []).append({
                             "program": prog_name, "routine": rname,
                             "rung": rung_num, "context": text,
@@ -47,7 +48,7 @@ def build_xref(project: L5XProject) -> dict[str, list[dict[str, Any]]]:
                 for line_num, line_text in lines:
                     if not line_text.strip() or line_text.strip().startswith("//"):
                         continue
-                    for sym in _extract_symbols_st(line_text):
+                    for sym in sorted(_extract_symbols_st(line_text)):
                         index.setdefault(sym, []).append({
                             "program": prog_name, "routine": rname,
                             "line": line_num, "context": line_text.strip(),
@@ -66,13 +67,23 @@ def build_xref(project: L5XProject) -> dict[str, list[dict[str, Any]]]:
                     if not text:
                         continue
                     rung_num = int(rung.get("Number", "0"))
-                    for sym in _extract_symbols(text):
+                    for sym in sorted(_extract_symbols(text)):
                         index.setdefault(sym, []).append({
                             "aoi": aoi_name, "routine": rname,
                             "rung": rung_num, "context": text,
                         })
+            elif rtype == "ST":
+                for line_el in routine.findall("STContent/Line"):
+                    line_text = (line_el.text or "").strip()
+                    if not line_text or line_text.startswith("//"):
+                        continue
+                    for sym in sorted(_extract_symbols_st(line_text)):
+                        index.setdefault(sym, []).append({
+                            "aoi": aoi_name, "routine": rname,
+                            "line": int(line_el.get("Number", "0")), "context": line_text,
+                        })
 
-    _xref_cache[key] = index
+    _xref_cache[project] = index
     return index
 
 

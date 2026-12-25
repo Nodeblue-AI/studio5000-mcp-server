@@ -7,19 +7,28 @@ from xml.etree.ElementTree import Element
 
 from studio5000_mcp_server.l5x_parser import L5XProject, get_description
 
+PROTECTED_NOTE = "Source-protected: the logic is encrypted in this export and cannot be read."
+
+
+def is_encoded(el: Element, encoded_type: str) -> bool:
+    """True if the element is the encrypted placeholder Studio 5000 writes for protected source."""
+    return el.tag == "EncodedData" and el.get("EncodedType") == encoded_type
+
 
 def _find_routines(project: L5XProject, program: str = "") -> list[tuple[str, Element]]:
     """Find routine elements, optionally filtered by program name.
 
-    Returns list of (program_name, routine_element) tuples.
+    Returns list of (program_name, routine_element) tuples. Source-protected routines are
+    included; they are exported as <EncodedData EncodedType="Routine"> instead of <Routine>.
     """
     results = []
     for prog in project.controller.findall("Programs/Program"):
         prog_name = prog.get("Name", "")
         if program and prog_name != program:
             continue
-        for routine in prog.findall("Routines/Routine"):
-            results.append((prog_name, routine))
+        for routine in prog.findall("Routines/*"):
+            if routine.tag == "Routine" or is_encoded(routine, "Routine"):
+                results.append((prog_name, routine))
     return results
 
 
@@ -38,7 +47,10 @@ def list_routines(
             "type": rtype,
             "description": get_description(routine),
         }
-        if rtype == "RLL":
+        if is_encoded(routine, "Routine"):
+            entry["sourceProtected"] = True
+            entry["note"] = PROTECTED_NOTE
+        elif rtype == "RLL":
             entry["rungCount"] = rung_count
         elif rtype == "ST":
             entry["lineCount"] = line_count
@@ -60,7 +72,10 @@ def get_routine(
             "type": rtype,
             "description": get_description(routine),
         }
-        if rtype == "RLL":
+        if is_encoded(routine, "Routine"):
+            result["sourceProtected"] = True
+            result["note"] = PROTECTED_NOTE
+        elif rtype == "RLL":
             result["rungs"] = _parse_rll(routine)
         elif rtype == "ST":
             result["code"] = _parse_st(routine)

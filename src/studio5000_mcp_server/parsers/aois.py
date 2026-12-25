@@ -3,28 +3,50 @@
 from __future__ import annotations
 
 from typing import Any
+from xml.etree.ElementTree import Element
 
 from studio5000_mcp_server.l5x_parser import L5XProject, get_description
-from studio5000_mcp_server.parsers.routines import _parse_rll, _parse_st
+from studio5000_mcp_server.parsers.routines import PROTECTED_NOTE, _parse_rll, _parse_st, is_encoded
 
 
 def list_aois(project: L5XProject) -> list[dict[str, Any]]:
     """List all Add-On Instructions with name, description, and revision."""
     results = []
-    for aoi in project.controller.findall("AddOnInstructionDefinitions/AddOnInstructionDefinition"):
-        results.append({
+    for aoi in _find_aois(project):
+        entry: dict[str, Any] = {
             "name": aoi.get("Name", ""),
             "description": get_description(aoi),
             "revision": aoi.get("Revision", ""),
-        })
+        }
+        if is_encoded(aoi, "AddOnInstructionDefinition"):
+            entry["sourceProtected"] = True
+            entry["note"] = PROTECTED_NOTE
+        results.append(entry)
     return results
+
+
+def _find_aois(project: L5XProject) -> list[Element]:
+    """All AOI elements, including the encrypted form used for source-protected ones."""
+    return [
+        el for el in project.controller.findall("AddOnInstructionDefinitions/*")
+        if el.tag == "AddOnInstructionDefinition" or is_encoded(el, "AddOnInstructionDefinition")
+    ]
 
 
 def get_aoi(project: L5XProject, name: str) -> dict[str, Any] | None:
     """Get AOI definition with parameters and internal logic."""
-    for aoi in project.controller.findall("AddOnInstructionDefinitions/AddOnInstructionDefinition"):
+    for aoi in _find_aois(project):
         if aoi.get("Name") != name:
             continue
+        if is_encoded(aoi, "AddOnInstructionDefinition"):
+            return {
+                "name": name,
+                "description": get_description(aoi),
+                "revision": aoi.get("Revision", ""),
+                "vendor": aoi.get("Vendor", ""),
+                "sourceProtected": True,
+                "note": PROTECTED_NOTE,
+            }
 
         params = []
         for p in aoi.findall("Parameters/Parameter"):

@@ -707,3 +707,122 @@ class TestRungCommentElement:
 
     def test_rung_without_comment(self, rungs):
         assert "comment" not in rungs[2]
+
+
+# ── Re-exports, Source Protection, AOI Structured Text ──────
+
+
+PROTECTED_ROUTINE = (
+    '<EncodedData EncodedType="Routine" Name="Locked" Type="RLL" EncryptionConfig="8">abc</EncodedData>'
+)
+PROTECTED_AOI = (
+    '<EncodedData EncodedType="AddOnInstructionDefinition" Name="LockedAOI" Revision="2.1"'
+    ' Vendor="Acme" EncryptionConfig="8">abc</EncodedData>'
+)
+
+
+class TestReExport:
+    def test_changed_file_is_parsed_again(self, tmp_path):
+        text = FIXTURE.read_text(encoding="utf-8")
+        f = tmp_path / "plc.l5x"
+        f.write_text(text, encoding="utf-8")
+        first = load_l5x(str(f))
+        assert xref.search_xref(first, "^SystemRunning$")
+
+        f.write_text(text.replace("SystemRunning", "LineRunning"), encoding="utf-8")
+        second = load_l5x(str(f))
+        assert second is not first
+        assert xref.search_xref(second, "^LineRunning$")
+        assert not xref.search_xref(second, "^SystemRunning$")
+
+    def test_unchanged_file_is_cached(self):
+        assert load_l5x(str(FIXTURE)) is load_l5x(str(FIXTURE))
+
+    def test_missing_after_load(self, tmp_path):
+        f = tmp_path / "plc.l5x"
+        f.write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
+        load_l5x(str(f))
+        f.unlink()
+        with pytest.raises(FileNotFoundError):
+            load_l5x(str(f))
+
+
+class TestSourceProtection:
+    @pytest.fixture
+    def path(self, tmp_path):
+        text = FIXTURE.read_text(encoding="utf-8")
+        text = text.replace("</Routines>", PROTECTED_ROUTINE + "</Routines>")
+        text = text.replace(
+            "</AddOnInstructionDefinitions>", PROTECTED_AOI + "</AddOnInstructionDefinitions>"
+        )
+        f = tmp_path / "protected.l5x"
+        f.write_text(text, encoding="utf-8")
+        return str(f)
+
+    def test_routine_listed_and_marked(self, path):
+        entry = next(r for r in routines.list_routines(load_l5x(path)) if r["name"] == "Locked")
+        assert entry["sourceProtected"] is True
+        assert "rungCount" not in entry
+
+    def test_routine_reports_no_logic(self, path):
+        result = routines.get_routine(load_l5x(path), "MainProgram", "Locked")
+        assert result["sourceProtected"] is True
+        assert "rungs" not in result
+
+    def test_aoi_listed_and_marked(self, path):
+        proj = load_l5x(path)
+        entry = next(a for a in aois.list_aois(proj) if a["name"] == "LockedAOI")
+        assert entry["sourceProtected"] is True
+        assert aois.get_aoi(proj, "LockedAOI")["vendor"] == "Acme"
+        assert "routines" not in aois.get_aoi(proj, "LockedAOI")
+
+    def test_load_project_counts(self, path):
+        from studio5000_mcp_server.server import load_project
+        assert json.loads(load_project(path))["sourceProtectedRoutines"] >= 1
+        assert "sourceProtectedRoutines" not in json.loads(load_project(str(FIXTURE)))
+
+    def test_readable_routines_unaffected(self, path):
+        before = {r["name"] for r in routines.list_routines(load_l5x(str(FIXTURE)))}
+        after = {r["name"] for r in routines.list_routines(load_l5x(path))}
+        assert after == before | {"Locked"}
+
+
+def test_search_finds_structured_text_inside_aoi(tmp_path):
+    text = FIXTURE.read_text(encoding="utf-8")
+    st = (
+        '<AddOnInstructionDefinition Name="Scale" Revision="1.0"><Routines>'
+        '<Routine Name="Logic" Type="ST"><STContent>'
+        '<Line Number="0"><![CDATA[// ScaledValue comment]]></Line>'
+        '<Line Number="1"><![CDATA[ScaledValue := RawInput * Gain;]]></Line>'
+        "</STContent></Routine></Routines></AddOnInstructionDefinition>"
+    )
+    f = tmp_path / "aoi_st.l5x"
+    f.write_text(
+        text.replace("</AddOnInstructionDefinitions>", st + "</AddOnInstructionDefinitions>"),
+        encoding="utf-8",
+    )
+    hits = xref.search_xref(load_l5x(str(f)), "^ScaledValue$")
+    assert hits == [{
+        "symbol": "ScaledValue", "aoi": "Scale", "routine": "Logic",
+        "line": 1, "context": "ScaledValue := RawInput * Gain;",
+    }]
+
+
+def test_search_order_is_repeatable():
+    """Symbol order must not depend on Python's per-process string hashing."""
+    import os
+    import subprocess
+    import sys
+
+    code = (
+        "from studio5000_mcp_server.server import search_logic;"
+        f"print(search_logic({str(FIXTURE)!r}, '.'))"
+    )
+    outputs = {
+        subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, check=True,
+            env={**os.environ, "PYTHONHASHSEED": seed},
+        ).stdout
+        for seed in ("1", "2", "3")
+    }
+    assert len(outputs) == 1

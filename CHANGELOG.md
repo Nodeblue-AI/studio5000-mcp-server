@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.2] - 2026-12-25
+
+### Fixed
+- **Stale results after a re-export**: exporting over the same filename returned the old project until the server restarted. The file is now parsed again when it changes.
+- **Source-protected routines and AOIs were left out**: they are now listed and marked `sourceProtected`. Their logic is encrypted in the export and still can't be read. `load_project` reports how many routines are affected.
+- **`search_logic` skipped Structured Text inside AOIs**: those lines are now searched.
+- **`search_logic` results came back in a different order on each run**: the order is now fixed.
+
+### Changed
+- README rewritten, with setup for Claude Code, Codex, Grok Build, Cursor, Claude Desktop, and VS Code.
+
 ## [0.4.1] - 2026-12-25
 
 ### Fixed
