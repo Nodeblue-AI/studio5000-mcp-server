@@ -1,9 +1,9 @@
 # Changelog
 
-## [Unreleased]
+## [0.4.1] - 2026-12-25
 
 ### Fixed
-- **Rung comments** — ladder rung comments are now read from the `<Comment>` child element (CDATA) that Studio 5000 exports write, including `<LocalizedComment>` text in multi-language projects. Previously only a `Comment="..."` attribute was read, so comments from real exports were dropped.
+- **Rung comments** — ladder rung comments are now read from the `<Comment>` child element (CDATA) that Studio 5000 exports write, including `<LocalizedComment>` text in multi-language projects. Previously only a `Comment="..."` attribute was read, so comments from real exports were dropped. Thanks to [@DanShinde](https://github.com/DanShinde) ([#4](https://github.com/Nodeblue-AI/studio5000-mcp-server/pull/4)).
 
 ## [0.4.0] - 2026-04-12
 
