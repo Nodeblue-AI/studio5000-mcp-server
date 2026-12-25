@@ -1,6 +1,6 @@
 # studio5000-mcp-server
 
-> MCP server for Rockwell/Allen-Bradley Studio 5000 — parse L5X project exports and give AI agents structured access to PLC tags, UDTs, routines, and programs.
+> An MCP server that lets an AI agent read Studio 5000 L5X exports: tags, UDTs, routines, AOIs, and I/O modules.
 
 [![PyPI](https://img.shields.io/pypi/v/studio5000-mcp-server.svg)](https://pypi.org/project/studio5000-mcp-server/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -8,9 +8,7 @@
 [![MCP](https://img.shields.io/badge/protocol-MCP-green.svg)](https://modelcontextprotocol.io/)
 
 > [!NOTE]
-> **This connector is early community tooling from [Nodeblue](https://www.nodeblue.ai).** The complete system is [**Nexus**](https://www.nodeblue.ai/nexus), our industrial intelligence platform — these repos are just its connector layers.
->
-> Nexus reads and reasons over your entire operation: PLC logic, SCADA systems, live controller data, documentation, fault history, and MES/ERP records. It works across vendors — Rockwell, Siemens, Ignition, the CODESYS family, and 500+ more brands through PLCopen. It diagnoses faults on the running line, holds a persistent memory of the operation, and answers in plain English, cited to the source.
+> Built by [Nodeblue](https://www.nodeblue.ai), an independent applied research lab. [Nexus](https://www.nodeblue.ai/nexus), our research system for understanding control systems, was first built on these connectors.
 
 ### The Nodeblue open-source connectors
 
@@ -26,33 +24,31 @@
 
 `studio5000-mcp-server` connects AI agents (Claude, GPT, local LLMs) to your Rockwell/Allen-Bradley PLC projects via the [Model Context Protocol](https://modelcontextprotocol.io/). It parses L5X project exports and gives the AI structured access to:
 
-- **Tags** — controller-scoped and program-scoped tags with data types, descriptions, and values
-- **UDTs** — User Defined Type definitions with member details
-- **Routines** — ladder logic as compact NeutralText (not raw XML), Structured Text as-is
-- **Programs & Tasks** — program structure, task scheduling, and assignments
-- **Rung Comments** — per-rung documentation extracted alongside logic
+- **Tags**: controller-scoped and program-scoped tags with data types, descriptions, and values
+- **UDTs**: User Defined Type definitions with member details
+- **Routines**: ladder logic as compact NeutralText (not raw XML), Structured Text as-is
+- **Programs & Tasks**: program structure, task scheduling, and assignments
+- **Rung Comments**: per-rung documentation extracted alongside logic
 
 ### Smart Chunking
 
-A single ladder rung can be hundreds of lines of verbose L5X XML. This server extracts the compact **NeutralText** representation instead:
+L5X wraps every ladder rung in XML. This server extracts the compact **NeutralText** representation instead, one line per rung:
 
 ```
-// Raw XML: ~200 lines per rung
-// NeutralText: 1 line
 XIC(StartPB) XIO(StopPB) XIO(EmergencyStop) OTE(SystemRunning) ;
 ```
 
-This keeps context windows small and gives LLMs something they can actually reason about.
+The agent requests one routine or search result at a time, which keeps context windows small.
 
 Works with **L5X exports** from Studio 5000 Logix Designer v20+ and RSLogix 5000 v17+.
 
 ## Why This Exists
 
-Studio 5000 has ~500,000+ active licenses and **zero AI tooling**. Rockwell's AI investment targets FactoryTalk Design Studio (their new cloud IDE) — not Studio 5000, which the vast majority of the installed base runs.
+We wanted to find out how well a language model can explain PLC logic when it can look up the exact rung instead of guessing from a pasted file.
 
-This server fills that gap. It's open-source, agent-agnostic, and works offline.
+L5X exports are XML, and larger projects don't fit in a model's context window. This server parses the export with ordinary code and returns only the part the agent asks for, along with the program, routine, and rung it came from. The lookup is repeatable. The model's explanation can still be wrong, so check it against the rung.
 
-Built and maintained by [Nodeblue](https://www.nodeblue.ai). These connectors are early community tooling from our work on [Nexus](https://www.nodeblue.ai/nexus), where this capability ships production-grade — alongside cross-vendor correlation, live fault diagnosis, and a persistent memory of the operation.
+It reads export files only and does not connect to a controller.
 
 ---
 
@@ -67,7 +63,7 @@ Requires Python 3.10+.
 To install from source instead:
 
 ```bash
-git clone https://github.com/nodeblue-ai/studio5000-mcp-server.git
+git clone https://github.com/Nodeblue-AI/studio5000-mcp-server.git
 cd studio5000-mcp-server
 pip install .
 ```
@@ -76,7 +72,7 @@ pip install .
 
 ## Quick Start
 
-### stdio (local — kiro-cli, Claude Desktop, Claude Code)
+### stdio (local)
 
 ```bash
 studio5000-mcp-server
@@ -92,9 +88,29 @@ studio5000-mcp-server --transport sse --port 8080
 
 ## Configuration
 
-### kiro-cli
+Install the package first, then add it to the tool you use.
 
-Add to your `~/.kiro/settings.json`:
+### Claude Code
+
+```bash
+claude mcp add studio5000 -- studio5000-mcp-server
+```
+
+### Codex
+
+```bash
+codex mcp add studio5000 -- studio5000-mcp-server
+```
+
+### Grok Build
+
+```bash
+grok mcp add studio5000 -- studio5000-mcp-server
+```
+
+### Cursor and Claude Desktop
+
+Add to `~/.cursor/mcp.json` for Cursor, or `claude_desktop_config.json` for Claude Desktop:
 
 ```json
 {
@@ -107,24 +123,27 @@ Add to your `~/.kiro/settings.json`:
 }
 ```
 
-### Claude Desktop
+### VS Code (GitHub Copilot)
 
-Add to your Claude Desktop MCP config:
+Add to `.vscode/mcp.json` in your workspace:
 
 ```json
 {
-  "mcpServers": {
+  "servers": {
     "studio5000": {
+      "type": "stdio",
       "command": "studio5000-mcp-server",
       "args": []
     }
   }
 }
 ```
+
+Any other client that supports MCP over stdio can run the `studio5000-mcp-server` command directly.
 
 ### SSE (remote)
 
-Start the server on your engineering workstation:
+Start the server on your engineering workstation. It has no login of its own, so keep it on a network you trust:
 
 ```bash
 studio5000-mcp-server --transport sse --host 0.0.0.0 --port 8080
@@ -215,8 +234,8 @@ Returns:
   "rungs": [
     {
       "number": 0,
-      "comment": "System start/stop - start seals in, stop breaks circuit",
-      "text": "[XIC(StartPB) ,XIC(SystemRunning) ][XIO(StopPB) XIO(EmergencyStop) OTE(SystemRunning) ];"
+      "comment": "System start/stop - start seals in through SystemRunning, stop or E-stop breaks circuit",
+      "text": "[XIC(StartPB) ,XIC(SystemRunning) ][XIO(StopPB) XIO(EmergencyStop) XIO(FaultActive) OTE(SystemRunning) ];"
     }
   ]
 }
@@ -226,33 +245,32 @@ Returns:
 
 ## Example Conversation
 
-```
-You: Load the conveyor project and tell me what it does.
+Using the [sample project](https://github.com/Nodeblue-AI/studio5000-mcp-server/blob/main/tests/fixtures/sample.l5x) in this repo:
 
-Agent calls: load_project("/projects/conveyor.l5x")
+```
+You: Load the sample project and tell me what it is.
+
+Agent calls: load_project("/projects/sample.l5x")
 
 Agent: This is a CompactLogix 1769-L33ER project with 2 programs
-(MainProgram and MotorProgram), 7 controller tags, and 2 UDTs.
+(MainProgram and MotorProgram), 18 tags, 2 UDTs, and 1 AOI.
 
-You: What does MainRoutine do?
+You: What can stop the system once it's running?
 
-Agent calls: get_routine("/projects/conveyor.l5x", "MainProgram", "MainRoutine")
+Agent calls: search_logic("/projects/sample.l5x", "SystemRunning")
+Agent calls: search_logic("/projects/sample.l5x", "FaultActive")
 
-Agent: MainRoutine has 7 rungs:
-- Rung 0: System start/stop latch (StartPB seals in, StopPB or E-stop breaks)
-- Rung 1: Motor 1 control via Motor_Control AOI
-- Rung 2: Fault detection — any motor fault sets FaultActive
-- Rung 3: Fault counter increments on FaultActive rising edge
-- Rungs 4-5: 1-second heartbeat timer
-- Rung 6: Sets line speed to 60.0 when system running
+Agent: Three things break the seal-in on MainRoutine rung 0:
+- StopPB
+- EmergencyStop
+- FaultActive, which rung 2 sets when Motor_1 or Motor_2 faults
 
-You: Show me all Motor_UDT tags.
+You: What else does SystemRunning drive?
 
-Agent calls: get_tags("/projects/conveyor.l5x", data_type="Motor_UDT")
-
-Agent: There are 2 Motor_UDT tags:
-- Motor_1 (controller scope) — Conveyor 1 drive motor
-- Motor_2 (controller scope) — Conveyor 2 drive motor
+Agent: Three more rungs in MainRoutine:
+- Rung 1: runs Motor 1 through the Motor_Control AOI
+- Rung 4: runs the 1-second heartbeat timer
+- Rung 6: sets LineSpeed to 60.0
 ```
 
 ---
@@ -280,7 +298,7 @@ Agent: There are 2 Motor_UDT tags:
 - [x] 79 tests
 
 ### v0.4 — Cross-Platform Intelligence ✅
-- [x] Cross-reference Ignition tags with Studio 5000 L5X PLC logic via [bridge-mcp-server](https://github.com/nodeblue-ai/bridge-mcp-server)
+- [x] Cross-reference Ignition tags with Studio 5000 L5X PLC logic via [bridge-mcp-server](https://github.com/Nodeblue-AI/bridge-mcp-server)
 - [x] "This alarm fires when tag X goes true — here's the PLC logic that drives X"
 
 ### Maintenance
@@ -289,35 +307,22 @@ Agent: There are 2 Motor_UDT tags:
 - [ ] New Studio 5000 / L5X schema versions as they come out
 - [ ] Bug fixes and edge cases from real exports — [issues welcome](https://github.com/Nodeblue-AI/studio5000-mcp-server/issues)
 
-This connector is feature-complete for its scope: **single-export L5X comprehension**. Development beyond that scope happens in Nexus.
+If an export doesn't parse correctly, please open an issue with a small, anonymized sample. Fixes to AOI parsing and rung comments both came from outside contributors.
 
 ---
 
-## This Connector vs. Nexus
+## Where This Fits
 
-The connector is the access layer. [Nexus](https://www.nodeblue.ai/nexus) is the intelligence that sits on top of it — and of every other connector — as one system.
+This connector reads one L5X export at a time. It doesn't see the running controller, the HMI, or your documentation. [bridge-mcp-server](https://github.com/Nodeblue-AI/bridge-mcp-server) adds the Ignition side.
 
-| Capability | This connector | Nexus |
-|---|:---:|:---:|
-| Parse L5X exports (tags, UDTs, routines, AOIs, modules) | ✅ | ✅ |
-| Cross-reference search within one project | ✅ | ✅ |
-| Live controller connection (read tags, program currency checks) | — | ✅ |
-| Cross-vendor: Siemens, CODESYS family (500+ brands), Ignition, OPC UA | — | ✅ |
-| Live fault diagnosis on the running line (root-cause, cited) | — | ✅ |
-| Knowledge layer: your manuals, SFS/DOO docs, fault history — searchable, linked to logic | — | ✅ |
-| Persistent memory of the operation across sessions | — | ✅ |
-| Ladder/ST code generation | — | ✅ |
-| Fleet scale: auto-discovery, whole-plant inventory, monitoring, alarming | — | ✅ |
-| Local LLM / air-gapped deployment | — | ✅ |
-
-If you're evaluating this connector for anything beyond a single L5X export, [talk to us about Nexus](https://www.nodeblue.ai/nexus).
+The larger question we're working on is whether a machine can understand a control system as a whole, across vendors, and cite where each answer came from. That work is [Nexus](https://www.nodeblue.ai/nexus), and it's ongoing. You can read more about [the research](https://www.nodeblue.ai/research), and we're glad to [compare notes](https://www.nodeblue.ai/contact).
 
 ---
 
 ## Development
 
 ```bash
-git clone https://github.com/nodeblue-ai/studio5000-mcp-server.git
+git clone https://github.com/Nodeblue-AI/studio5000-mcp-server.git
 cd studio5000-mcp-server
 pip install -e .
 python -m pytest tests/ -v
@@ -341,7 +346,7 @@ src/studio5000_mcp_server/
     └── xref.py          # Cross-reference index (tag→usage)
 
 tests/
-├── test_server.py       # 85 tests — parsers, tools, error handling
+├── test_server.py       # 88 tests — parsers, tools, error handling
 └── fixtures/
     └── sample.l5x       # Synthetic L5X with all resource types
 ```
@@ -350,10 +355,10 @@ tests/
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).
 
 ---
 
 <p align="center">
-  <i>Built by <a href="https://www.nodeblue.ai">Nodeblue</a>. Early community tooling behind <a href="https://www.nodeblue.ai/nexus">Nexus</a> — the industrial intelligence system that reads your operation and answers, cited to the source.</i>
+  <i>Built by <a href="https://www.nodeblue.ai">Nodeblue</a>, the lab behind <a href="https://www.nodeblue.ai/nexus">Nexus</a>.</i>
 </p>
